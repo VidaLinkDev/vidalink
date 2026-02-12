@@ -78,6 +78,11 @@ export function obtenerUsuario(callback) {
   observarEstadoAuth(user => callback(user));
 }
 
+// Devuelve el usuario actual (útil para llamadas síncronas desde módulos)
+export function usuarioActual() {
+  return auth.currentUser;
+}
+
 /**
  * Cerrar sesión
  */

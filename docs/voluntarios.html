@@ -17,9 +17,9 @@
       <img src="../RECURSOS/logo.png" alt="Logo" width="200" height="55">
     </div>
     <div class="d-flex align-items-center gap-3 ms-auto">
-      <button type="button" id="btnToggleEstado" class="btn btn-success d-flex align-items-center gap-1" style="display: none;">
-        Disponible / No disponible
-      </button>
+      <div id="volEstadoContainer" class="d-flex align-items-center gap-2" style="display: none;">
+        <span id="estadoDisplayNav" class="badge bg-secondary">—</span>
+      </div>
       <button type="button" class="btn btn-outline-secondary btn-lg" onclick="location.href='index.html'">
         Volver al inicio
       </button>
@@ -126,10 +126,11 @@
           });
 
           // Cambiar estado del voluntario a ocupado
-          await updateDoc(doc(db, "usuarios", voluntarioActual.uid), {
-            estadoVoluntario: "ocupado"
-          });
+            await updateDoc(doc(db, "usuarios", voluntarioActual.uid), {
+              estadoVoluntario: "ausente"
+            });
 
+            // El estado se actualiza en Firestore; la UI se sincroniza mediante onSnapshot
           showCustomAlert('¡Alerta aceptada!', 'El paciente ha sido notificado.');
         } catch (error) {
           console.error("Error al aceptar alerta:", error);
@@ -275,6 +276,52 @@
 
       const estadoVoluntario = usuarioSnap.data().estadoVoluntario || 'disponible';
 
+      // Mostrar estado en navbar y configurar toggle
+      const volEstadoContainer = document.getElementById('volEstadoContainer');
+      const estadoDisplayNav = document.getElementById('estadoDisplayNav');
+      if (volEstadoContainer && estadoDisplayNav) {
+        volEstadoContainer.style.display = 'flex';
+        const setUI = (estado) => {
+          if (estado === 'ausente') {
+            estadoDisplayNav.innerText = 'Ausente';
+            estadoDisplayNav.classList.remove('bg-success','bg-warning');
+            estadoDisplayNav.classList.add('bg-danger');
+          } else if (estado === 'no_disponible') {
+            estadoDisplayNav.innerText = 'No disponible';
+            estadoDisplayNav.classList.remove('bg-success','bg-danger');
+            estadoDisplayNav.classList.add('bg-warning');
+          } else {
+            estadoDisplayNav.innerText = 'Disponible';
+            estadoDisplayNav.classList.remove('bg-warning','bg-danger');
+            estadoDisplayNav.classList.add('bg-success');
+          }
+        };
+
+        setUI(estadoVoluntario);
+
+        // Escuchar cambios en el documento del usuario para mantener UI sincronizada
+        const usuarioRefLocal = doc(db, 'usuarios', user.uid);
+        const unsubscribeUsuario = onSnapshot(usuarioRefLocal, (snapUsr) => {
+          const dataUsr = snapUsr.data() || {};
+          const nuevo = dataUsr.estadoVoluntario || 'disponible';
+          setUI(nuevo);
+          if (voluntarioActual) voluntarioActual.estadoVoluntario = nuevo;
+
+          // Habilitar/deshabilitar botones de aceptar según estado
+          document.querySelectorAll('.btn-aceptar').forEach(btn => {
+            if (nuevo !== 'disponible') {
+              btn.disabled = true;
+              btn.title = 'No disponible';
+            } else {
+              if (btn.title !== 'Ya tienes una alerta asignada') {
+                btn.disabled = false;
+                btn.title = '';
+              }
+            }
+          });
+        });
+      }
+
       if (estadoVoluntario === 'no_disponible') {
         loadingDiv.style.display = 'none';
         alertasLista.style.display = 'block';
@@ -412,7 +459,7 @@
                       </button>
                     </div>` :
                     `<div class="d-grid gap-2">
-                      <button class="btn btn-danger fw-bold btn-aceptar" data-id="${alertaId}" data-lat="${alerta.latitud}" data-lon="${alerta.longitud}" ${tieneAlertaAsignada ? 'disabled title="Ya tienes una alerta asignada"' : ''}>
+                      <button class="btn btn-danger fw-bold btn-aceptar" data-id="${alertaId}" data-lat="${alerta.latitud}" data-lon="${alerta.longitud}" ${(tieneAlertaAsignada || (voluntarioActual && voluntarioActual.estadoVoluntario !== 'disponible')) ? 'disabled title="No disponible"' : ''}>
                         Aceptar alerta
                       </button>
                       <button class="btn btn-outline-info fw-bold btn-masinfo" data-nombre="${nombreCompleto}" data-celular="${celular}">

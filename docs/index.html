@@ -25,10 +25,10 @@
         Mi Perfil
       </button>
 
-      <button class="estado-conectado d-flex align-items-center gap-1">
-        <img src="../RECURSOS/conectado.png" width="14" height="14">
-        Conectado
-      </button>
+      <div id="volEstadoContainerNav" class="d-flex align-items-center gap-2" style="display: none;">
+        <span id="estadoDisplayNavIndex" class="badge bg-secondary">—</span>
+        <button id="btnToggleEstadoNav" class="btn btn-sm btn-success">Cambiar estado</button>
+      </div>
 
       <button id="btn-voluntarios" class="btn btn-outline-primary btn-lg align-items-center gap-2">
         Panel de Voluntarios
@@ -284,18 +284,20 @@
   import { observarEstadoAuth, cerrarSesion } from '../SCRIPT/auth.js';
   import { inicializarSOS } from '../SCRIPT/sos.js';
   import { db } from '../SCRIPT/firebase-init.js';
-  import { doc, getDoc } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
+  import { doc, getDoc, updateDoc } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
 
   const btnPerfil = document.getElementById('btn-perfil');
   const btnSalir = document.getElementById('btn-salir');
   const btnVoluntarios = document.getElementById('btn-voluntarios');
-  const conectadoBtn = document.querySelector('.estado-conectado');
+  const volEstadoContainerNav = document.getElementById('volEstadoContainerNav');
+  const estadoDisplayNavIndex = document.getElementById('estadoDisplayNavIndex');
+  const btnToggleEstadoNav = document.getElementById('btnToggleEstadoNav');
   const mainContent = document.querySelector('main');
 
   // ESTADO INICIAL SEGURO
   btnVoluntarios.style.display = 'none';
   btnSalir.style.display = 'none';
-  conectadoBtn.style.display = 'none';
+  if (volEstadoContainerNav) volEstadoContainerNav.style.display = 'none';
 
   btnPerfil.onclick = () => location.href = 'perfil.html';
   btnVoluntarios.onclick = () => location.href = 'voluntarios.html';
@@ -321,12 +323,54 @@
 
     // USUARIO LOGUEADO
     btnSalir.style.display = 'flex';
-    conectadoBtn.style.display = 'flex';
 
     try {
       const snap = await getDoc(doc(db, "usuarios", user.uid));
       if (snap.exists() && snap.data().esVoluntario === true) {
         btnVoluntarios.style.display = 'flex';
+
+        // mostrar estado en navbar y configurar toggle
+        const estado = snap.data().estadoVoluntario || 'disponible';
+        if (volEstadoContainerNav && estadoDisplayNavIndex && btnToggleEstadoNav) {
+          volEstadoContainerNav.style.display = 'flex';
+          const setUI = (estadoVal) => {
+            if (estadoVal === 'ausente') {
+              estadoDisplayNavIndex.innerText = 'Ausente';
+              btnToggleEstadoNav.disabled = true;
+              btnToggleEstadoNav.classList.remove('btn-success');
+              btnToggleEstadoNav.classList.add('btn-secondary');
+              btnToggleEstadoNav.innerText = 'No disponible';
+            } else if (estadoVal === 'no_disponible') {
+              estadoDisplayNavIndex.innerText = 'No disponible';
+              btnToggleEstadoNav.disabled = false;
+              btnToggleEstadoNav.classList.remove('btn-secondary');
+              btnToggleEstadoNav.classList.add('btn-success');
+              btnToggleEstadoNav.innerText = 'Cambiar a Disponible';
+            } else {
+              estadoDisplayNavIndex.innerText = 'Disponible';
+              btnToggleEstadoNav.disabled = false;
+              btnToggleEstadoNav.classList.remove('btn-secondary');
+              btnToggleEstadoNav.classList.add('btn-success');
+              btnToggleEstadoNav.innerText = 'Cambiar a No disponible';
+            }
+          };
+
+          setUI(estado);
+
+          btnToggleEstadoNav.addEventListener('click', async () => {
+            btnToggleEstadoNav.disabled = true;
+            try {
+              const nuevo = (estadoDisplayNavIndex.innerText === 'Disponible') ? 'no_disponible' : 'disponible';
+              await updateDoc(doc(db, 'usuarios', user.uid), { estadoVoluntario: nuevo });
+              setUI(nuevo);
+            } catch (err) {
+              console.error('Error cambiando estado nav', err);
+              alert('No se pudo cambiar el estado.');
+            } finally {
+              if (estadoDisplayNavIndex.innerText !== 'Ausente') btnToggleEstadoNav.disabled = false;
+            }
+          });
+        }
       }
     } catch (e) {
       console.error("Error verificando rol", e);
